@@ -11,6 +11,8 @@ import {
   TableRow,
   Typography,
   Zoom,
+  ButtonBase,
+  SvgIcon,
 } from "@material-ui/core";
 import { t, Trans } from "@lingui/macro";
 import { BondDataCard, BondTableData } from "./BondRow";
@@ -21,12 +23,14 @@ import { useHistory } from "react-router";
 import { usePathForNetwork } from "src/hooks/usePathForNetwork";
 import "./choosebond.scss";
 import { Skeleton } from "@material-ui/lab";
+import { Link } from "react-router-dom";
 import ClaimBonds from "./ClaimBonds";
 import isEmpty from "lodash/isEmpty";
 import { allBondsMap } from "src/helpers/AllBonds";
 import { useAppSelector } from "src/hooks";
 import { useWeb3Context } from "src/hooks/web3Context";
 import { IUserBondDetails } from "src/slices/AccountSlice";
+import { ReactComponent as ArrowUp } from "../../assets/icons/arrow-up.svg";
 import { Metric, MetricCollection } from "@olympusdao/component-library";
 
 function ChooseBond() {
@@ -83,6 +87,21 @@ function ChooseBond() {
             <Typography variant="h5" data-testid="t">
               <Trans>Bond</Trans> (1,1)
             </Typography>
+
+            <ButtonBase>
+              <Typography style={{ lineHeight: "33px" }}>
+                <b>
+                  <Link to="/bonds" style={{ textDecoration: "none", color: "inherit" }}>
+                    <Trans>v2 bonds</Trans>
+                    <SvgIcon
+                      style={{ margin: "0 0 0 5px", verticalAlign: "text-bottom" }}
+                      component={ArrowUp}
+                      color="primary"
+                    />
+                  </Link>
+                </b>
+              </Typography>
+            </ButtonBase>
           </Box>
 
           <MetricCollection>
