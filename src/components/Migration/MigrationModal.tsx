@@ -13,6 +13,8 @@ import {
   TableBody,
   Typography,
   Paper,
+  Tab,
+  Tabs,
 } from "@material-ui/core";
 import useMediaQuery from "@material-ui/core/useMediaQuery";
 
@@ -23,7 +25,7 @@ import { useDispatch } from "react-redux";
 import { BigNumber } from "ethers";
 import { changeMigrationApproval, migrateAll } from "src/slices/MigrateThunk";
 import { useWeb3Context } from "src/hooks";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { isPendingTxn, txnButtonText } from "src/slices/PendingTxnsSlice";
 import { info } from "src/slices/MessagesSlice";
 import { InfoTooltip } from "@olympusdao/component-library";
@@ -66,6 +68,11 @@ function MigrationModal({ open, handleClose }: { open: boolean; handleClose: any
   const isMobileScreen = useMediaQuery("(max-width: 513px)");
   const { provider, address, networkId } = useWeb3Context();
 
+  const [view, setView] = useState(0);
+  const changeView = (_event: React.ChangeEvent<{}>, newView: number) => {
+    setView(newView);
+  };
+
   const pendingTransactions = useAppSelector(state => {
     return state.pendingTransactions;
   });
@@ -97,8 +104,8 @@ function MigrationModal({ open, handleClose }: { open: boolean; handleClose: any
     );
   };
 
-  const onMigrate = () => dispatch(migrateAll({ provider, address, networkID: networkId }));
-  const currentIndex = useAppSelector(state => Number(state.app.currentIndexV1!));
+  const indexV1 = useAppSelector(state => Number(state.app.currentIndexV1!));
+  const currentIndex = useAppSelector(state => Number(state.app.currentIndex));
 
   const currentOhmBalance = useAppSelector(state => Number(state.account.balances.ohmV1));
   const currentSOhmBalance = useAppSelector(state => Number(state.account.balances.sohmV1));
@@ -121,7 +128,7 @@ function MigrationModal({ open, handleClose }: { open: boolean; handleClose: any
   const isAllApproved = ohmFullApproval && sOhmFullApproval && wsOhmFullApproval;
 
   const ohmAsgOHM = currentOhmBalance / currentIndex;
-  const sOHMAsgOHM = currentSOhmBalance / currentIndex;
+  const sOHMAsgOHM = currentSOhmBalance / indexV1;
 
   const ohmInUSD = formatCurrency(gOHMPrice! * ohmAsgOHM);
   const sOhmInUSD = formatCurrency(gOHMPrice! * sOHMAsgOHM);
@@ -137,29 +144,34 @@ function MigrationModal({ open, handleClose }: { open: boolean; handleClose: any
       dispatch(info("All approvals complete. You may now migrate."));
     }
   }, [isAllApproved]);
+  const isGOHM = view === 1;
+  const targetAsset = useMemo(() => (isGOHM ? "gOHM" : "sOHM (v2)"), [view]);
+  const targetMultiplier = useMemo(() => (isGOHM ? 1 : currentIndex), [currentIndex, view]);
+
+  const onMigrate = () => dispatch(migrateAll({ provider, address, networkID: networkId, gOHM: isGOHM }));
 
   rows = [
     {
       initialAsset: "OHM",
       initialBalance: currentOhmBalance,
-      targetAsset: "gOHM",
-      targetBalance: ohmAsgOHM,
+      targetAsset: targetAsset,
+      targetBalance: ohmAsgOHM * targetMultiplier,
       fullApproval: ohmFullApproval,
       usdBalance: ohmInUSD,
     },
     {
       initialAsset: "sOHM",
       initialBalance: currentSOhmBalance,
-      targetAsset: "gOHM",
-      targetBalance: sOHMAsgOHM,
+      targetAsset: targetAsset,
+      targetBalance: sOHMAsgOHM * targetMultiplier,
       fullApproval: sOhmFullApproval,
       usdBalance: sOhmInUSD,
     },
     {
       initialAsset: "wsOHM",
       initialBalance: currentWSOhmBalance,
-      targetAsset: "gOHM",
-      targetBalance: currentWSOhmBalance,
+      targetAsset: targetAsset,
+      targetBalance: currentWSOhmBalance * targetMultiplier,
       fullApproval: wsOhmFullApproval,
       usdBalance: wsOhmInUSD,
     },
@@ -197,12 +209,17 @@ function MigrationModal({ open, handleClose }: { open: boolean; handleClose: any
                 </Box>
                 <Box />
               </Box>
+
               {isMigrationComplete || !oldAssetsDetected ? null : (
-                <Box paddingTop={4}>
-                  <Typography id="migration-modal-description" variant="body2">
+                <Box paddingTop={isMobileScreen ? 2 : 4} paddingBottom={isMobileScreen ? 2 : 0}>
+                  <Typography
+                    id="migration-modal-description"
+                    variant="body2"
+                    className={isMobileScreen ? `mobile` : ``}
+                  >
                     {isAllApproved
-                      ? t`Click on the Migrate button to complete the upgrade to v2. `
-                      : `Olympus v2 introduces upgrades to on-chain governance and bonds to enhance decentralization and immutability. `}
+                      ? t`Click on the Migrate button to complete the upgrade to v2.`
+                      : t`Olympus v2 introduces upgrades to on-chain governance and bonds to enhance decentralization and immutability.`}{" "}
                     <a
                       href="https://docs.olympusdao.finance/main/basics/migration"
                       target="_blank"
@@ -217,7 +234,24 @@ function MigrationModal({ open, handleClose }: { open: boolean; handleClose: any
                   </Typography>
                 </Box>
               )}
+              <Box display="flex" justifyContent="center" marginTop={1}>
+                <Typography variant="h5" color="textSecondary">
+                  <Trans>Migration Output</Trans>
+                </Typography>
+              </Box>
 
+              <Tabs
+                centered
+                value={view}
+                textColor="primary"
+                indicatorColor="primary"
+                onChange={changeView}
+                aria-label="payout token tabs"
+                className="payout-token-tabs"
+              >
+                <Tab label={`sOHM`} className="payout-token-tab" />
+                <Tab label={`gOHM`} className="payout-token-tab" />
+              </Tabs>
               {isMobileScreen ? (
                 <Box id="mobile-container-migration">
                   {rows
@@ -268,30 +302,39 @@ function MigrationModal({ open, handleClose }: { open: boolean; handleClose: any
               ) : (
                 <Table>
                   <TableHead>
-                    <TableRow>
+                    <TableRow style={{ verticalAlign: "top" }}>
                       <TableCell align="center">
                         <Typography>Asset</Typography>
                       </TableCell>
-                      <TableCell align="center">
-                        <Box display="inline-flex">
-                          <Typography>
-                            <Trans>Pre-migration</Trans>
-                          </Typography>
-                          <InfoTooltip
-                            message={t`This is the current balance of v1 assets in your wallet.`}
-                            children={undefined}
-                          ></InfoTooltip>
+                      <TableCell align="left">
+                        <Box display="flex">
+                          <Box display="inline-flex">
+                            <Typography>
+                              <Trans>Pre-migration</Trans>
+                            </Typography>
+                            <InfoTooltip
+                              message={t`This is the current balance of v1 assets in your wallet.`}
+                              children={undefined}
+                            ></InfoTooltip>
+                          </Box>
                         </Box>
                       </TableCell>
-                      <TableCell align="center">
+                      <TableCell align="left">
+                        <Box display="flex" flexDirection="column">
+                          <Box display="inline-flex">
+                            <Typography>
+                              <Trans>Post-migration</Trans>
+                            </Typography>
+                            <InfoTooltip
+                              message={t`This is the equivalent amount of gOHM you will have in your wallet once migration is complete.`}
+                              children={undefined}
+                            ></InfoTooltip>
+                          </Box>
+                        </Box>
                         <Box display="inline-flex">
-                          <Typography>
-                            <Trans>Post-migration</Trans>
+                          <Typography variant="body2">
+                            <Trans>(includes rebase rewards)</Trans>
                           </Typography>
-                          <InfoTooltip
-                            message={t`This is the equivalent amount of gOHM you will have in your wallet once migration is complete.`}
-                            children={undefined}
-                          ></InfoTooltip>
                         </Box>
                       </TableCell>
 
@@ -368,11 +411,25 @@ function MigrationModal({ open, handleClose }: { open: boolean; handleClose: any
                     <Typography>
                       {isMigrationComplete || !oldAssetsDetected
                         ? "Close"
-                        : txnButtonText(pendingTransactions, "migrate_all", t`Migrate`)}
+                        : txnButtonText(
+                            pendingTransactions,
+                            "migrate_all",
+                            `${t`Migrate all to`} ${isGOHM ? "gOHM" : "sOHM"}`,
+                          )}
                     </Typography>
                   </Box>
                 </Button>
               </Box>
+              <div className="help-text">
+                <em>
+                  <Typography variant="body2" style={isMobileScreen ? { lineHeight: "1em" } : {}}>
+                    <Trans>
+                      Save on gas fees by migrating all your assets to the new gOHM or sOHM in one transaction. Each
+                      asset above must be approved before all can be migrated.
+                    </Trans>
+                  </Typography>
+                </em>
+              </div>
             </Paper>
           </Box>
         </Fade>
